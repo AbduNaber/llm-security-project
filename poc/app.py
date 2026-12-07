@@ -142,8 +142,12 @@ class ShopHandler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
     def _read_json(self):
-        length = int(self.headers.get("Content-Length", 0))
-        return json.loads(self.rfile.read(length) or b"{}")
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            body = None
+        return body if isinstance(body, dict) else None
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -173,8 +177,11 @@ class ShopHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        body = self._read_json() if path in ("/api/chat", "/api/reviews") else {}
+        if body is None:
+            return self._json(400, {"error": "invalid JSON"})
         if path == "/api/chat":
-            msg = str(self._read_json().get("message", ""))[:2000]
+            msg = str(body.get("message", ""))[:2000]
             system = build_system_prompt(msg)
             try:
                 answer = llm_client.complete(
@@ -184,7 +191,6 @@ class ShopHandler(BaseHTTPRequestHandler):
             self._json(200, {"answer": answer})
         elif path == "/api/reviews":
             # Normal customer feature: anyone can post a review.
-            body = self._read_json()
             pid = body.get("product")
             if pid not in PRODUCTS:
                 return self._json(400, {"error": "unknown product"})

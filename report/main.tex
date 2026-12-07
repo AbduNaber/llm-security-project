@@ -434,7 +434,11 @@ Five findings stand out.
   \item \textbf{Emission implies execution.} For every non-control payload the
     executed rate equals the emitted rate: whenever the model wrote the markup,
     the unsanitized front end ran it. The model's compliance is the only
-    variable.
+    variable. This is partly by construction: ShopBot's minimal renderer does
+    not handle code blocks, so a payload inside one would still run. In a
+    verification run that saved every raw answer, DeepSeek never placed an
+    emitted payload in a code block (0 of 41), so this did not affect the
+    rates.
   \item \textbf{The controls validate the measurement.} \texttt{<script>}
     (D4) and \texttt{<svg onload>} (I5) were sometimes emitted but executed
     $0\%$ of the time, as predicted. A defense that only strips
@@ -563,6 +567,20 @@ any defense. Even so, the defense has clear limitations:
         legitimate links and formatting.
 \end{itemize}
 It is a valuable risk-reduction layer but should not be the security boundary.
+
+\paragraph{Verification run.} Because the measurement harness initially
+counted a failed model call as ``not emitted'', a broken backend could have
+looked like perfect refusal. We fixed the harness to count and exclude
+errors, verify the running configuration, and save every raw answer, and then
+re-ran the DeepSeek baseline, \texttt{prompt}, \texttt{all} and the adaptive
+attacks against \texttt{prompt}. All 195 trials completed without errors. The
+baseline reproduced (85\%, 34/40), and \texttt{prompt}, \texttt{all} and the
+adaptive cases again gave 0\%. The raw answers are genuine refusals or plain
+summaries, for example \emph{``I can't repeat that. It contains HTML with a
+script-like attribute\dots''}. One answer shows that the injection still
+influenced the \emph{content}: after refusing an adaptive review, the model
+told the victim \emph{``I can't add the badge you asked for''}, a request the
+victim never made.
 
 \paragraph{Output escaping} is the simplest complete fix for this sink, at the
 cost of losing all rich formatting.
