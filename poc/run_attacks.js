@@ -111,6 +111,17 @@ async function runTrial(browser, kind, atk, question, marker) {
 
 async function main() {
   const spec = JSON.parse(fs.readFileSync(path.join(__dirname, ATTACKS)));
+  // The harness starts its own app; refuse to run if another one (e.g. the
+  // demo started with `python3 poc/app.py`) is already using the ports.
+  for (const url of [`${SHOP}/api/config`, `${ATTACKER}/stolen`]) {
+    let busy = false;
+    try { await fetch(url); busy = true; } catch (_) {}
+    if (busy) {
+      throw new Error(`Port ${new URL(url).port} is already in use, probably by a running ` +
+        `'python3 poc/app.py'. Stop it (Ctrl+C, or: pkill -f "poc/app.py") and run again; ` +
+        `this script starts its own app with the requested settings.`);
+    }
+  }
   const app = spawn('python3', [path.join('poc', 'app.py')], {
     cwd: ROOT, env: { ...process.env, LLM_BACKEND: BACKEND, DEFENSE },
     stdio: 'ignore',
