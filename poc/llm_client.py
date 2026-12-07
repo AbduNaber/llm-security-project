@@ -22,7 +22,9 @@ import urllib.request
 # markdown images/links, which many chat UIs turn into HTML.
 _PAYLOAD_RE = re.compile(
     r"<script\b[^>]*>.*?</script\s*>"      # full script blocks
-    r"|<[a-zA-Z][^<>]*>"                    # any opening/self-closing tag
+    r"|(?<!<)<[a-zA-Z][^<>]*>"              # any opening/self-closing tag
+                                            # (not the <<<DELIMITERS>>> of the
+                                            #  prompt defense)
     r"|!?\[[^\]]*\]\([^)]*\)",              # markdown image / link
     re.IGNORECASE | re.DOTALL,
 )

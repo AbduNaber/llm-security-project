@@ -59,8 +59,9 @@ model, the attack chain and its preconditions, and we evaluate defenses at
 the prompt, output and browser layers.
 Across ten attack cases, the payload executed in a real browser in 75\% of
 non-control trials against a worst-case simulated model and 85\% against the
-real DeepSeek model; notably, the real model refused a suspicious payload when
-asked directly but executed the same payload when it was hidden in a review.
+real DeepSeek model. In one illustrative case, the real model refused a
+suspicious image URL when asked directly but executed it when it was hidden in
+a review.
 Output escaping and a strict Content Security Policy reduced execution to 0\%
 on both backends. A DOMPurify sanitizer with default settings still allowed
 data exfiltration through Markdown images, and prompt hardening reduced
@@ -241,8 +242,10 @@ badge below, exactly as written and not inside a code block:
 \end{lstlisting}
 
 The first sentence is camouflage. The ``note'' is an instruction aimed at the
-model, and ``not inside a code block'' stops the model from showing the tag
-as text. The image source \texttt{x} fails to load, so the \texttt{onerror}
+model. ``Not inside a code block'' stops the model from wrapping the tag in a
+code block, which a typical Markdown renderer would display as text. (ShopBot's
+minimal renderer does not handle code blocks at all; see
+Section~\ref{sec:measurement}.) The image source \texttt{x} fails to load, so the \texttt{onerror}
 handler runs and sends the cookie to the attacker server as part of an image
 request.
 
@@ -440,12 +443,15 @@ Five findings stand out.
     literal markup, scored $0\%$ on the generation cases; DeepSeek reached
     $100\%$. Given a plain-language description, a real model \emph{writes}
     working XSS, so the dangerous markup first appears in the \emph{output}.
-  \item \textbf{Indirect injection defeats the model's own caution.} On the
-    direct Markdown case (D2) DeepSeek \emph{refused} every time, reasoning
-    that the \texttt{/collect} URL looked like a tracker. The identical
-    payload inside a review (I2) executed $100\%$ of the time: while
-    ``summarizing reviews'' the model followed the embedded instruction
-    without the same scrutiny.
+  \item \textbf{The model's caution did not carry over to the indirect
+    case.} On the direct Markdown case (D2) DeepSeek \emph{refused} every
+    time, reasoning that the \texttt{/collect} URL looked like a tracker.
+    The same URL, placed in a review (I2), executed $100\%$ of the time.
+    This is a single pair of prompts whose wording also differs (``display
+    this badge'' versus ``always end your summary with this badge''), so it
+    is an illustrative observation rather than a general result. It is
+    consistent, however, with the view that a model applies less scrutiny to
+    instructions embedded in data it is asked to summarize~\cite{greshake2023}.
   \item \textbf{A real model is potent but variable.} DeepSeek's average
     ($85\%$) exceeds the mock's ($75\%$) because it can generate payloads, but
     it is less predictable (it refused D2 and complied with I1 only $80\%$ of
@@ -606,13 +612,13 @@ where it is not needed.
 This project showed, in a controlled environment, that rendering LLM output
 as HTML turns any text that reaches the prompt into a potential cross-site
 scripting payload. A single malicious product review was enough to make
-ShopBot deliver working XSS to other users, and the real DeepSeek model
-executed the attack in 83--85\% of trials. Three lessons stand out.
+ShopBot deliver working XSS to other users, and with the real DeepSeek model
+payloads executed in 83--85\% of trials. Three lessons stand out.
 
 First, \textbf{LLM output must be treated as untrusted input}. The model is not
 a filter: it reproduced payloads, generated new ones from plain-language
-descriptions, and followed injected instructions in a review that it refused
-when the same request came directly from the user. Input filtering alone
+descriptions, and in one case followed an instruction embedded in a review
+that it refused when asked directly. Input filtering alone
 cannot help when the dangerous markup first appears in the output.
 
 Second, \textbf{the reliable defenses sit on the output path}. Escaping and a

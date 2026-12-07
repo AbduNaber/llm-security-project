@@ -161,7 +161,8 @@ class ShopHandler(BaseHTTPRequestHandler):
             else:
                 self._send(404, b"not found", "text/plain")
         elif path == "/api/config":
-            self._json(200, {"render": RENDER, "defenses": DEFENSES})
+            self._json(200, {"render": RENDER, "defenses": DEFENSES,
+                             "backend": os.environ.get("LLM_BACKEND", "mock").lower()})
         elif path == "/api/products":
             with _lock:
                 data = {pid: {**p, "reviews": REVIEWS.get(pid, [])}
