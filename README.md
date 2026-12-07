@@ -13,7 +13,7 @@ A toy chatbot ("ShopBot") shows how text an attacker places in the prompt, such 
 | 1 | System and threat model, in [`docs/01_threat_model.md`](docs/01_threat_model.md) | ✅ |
 | 2 | Attack explanation, in [`docs/02_attack.md`](docs/02_attack.md) | ✅ |
 | 3 | Vulnerable PoC app ([`poc/app.py`](poc/app.py)) | ✅ |
-| 4 | Attack set and automated measurement | ⏳ |
+| 4 | Attack set and measurement, in [`docs/04_measurement.md`](docs/04_measurement.md) | ✅ |
 | 5 | Defenses and before/after comparison | ⏳ |
 | 6 | Report | ⏳ |
 | 7 | Presentation | ⏳ |
