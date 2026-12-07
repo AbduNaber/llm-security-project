@@ -37,6 +37,19 @@ python3 poc/llm_client.py
 
 The mock models a worst-case model that follows every instruction. The DeepSeek backend measures how a real model behaves.
 
+## Requirements
+
+- **Python 3.9+** (standard library only) for the app.
+- **Node.js 18+** and **Playwright** for the measurement harness:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+- **LaTeX** (for example TeX Live with `latexmk`) only if you want to rebuild `report/main.pdf`.
+- **DeepSeek** (optional): set `LLM_BACKEND=deepseek` and `DEEPSEEK_API_KEY=<your key>`. Never commit the key; `.env` is git-ignored.
+
 ## Running the PoC
 
 ```bash

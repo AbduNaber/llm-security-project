@@ -1,0 +1,14 @@
+{
+  "name": "llm-security-project",
+  "version": "1.0.0",
+  "private": true,
+  "description": "XSS via insecure LLM output handling: PoC and measurement harness (BGK503E)",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "attacks": "node poc/run_attacks.js",
+    "summary": "node poc/summarize_defenses.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
