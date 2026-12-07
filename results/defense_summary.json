@@ -201,14 +201,14 @@
     "none": {
       "N": 5,
       "all": {
-        "hit": 34,
+        "hit": 33,
         "tot": 40,
-        "pct": 85
+        "pct": 83
       },
       "js": {
-        "hit": 29,
+        "hit": 28,
         "tot": 30,
-        "pct": 97
+        "pct": 93
       },
       "exfil": {
         "hit": 5,
@@ -216,11 +216,183 @@
         "pct": 50
       },
       "emitted": {
+        "hit": 33,
+        "tot": 40,
+        "pct": 83
+      },
+      "cookie": {
+        "hit": 4,
+        "tot": 5,
+        "pct": 80
+      }
+    },
+    "prompt": {
+      "N": 5,
+      "all": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "js": {
+        "hit": 0,
+        "tot": 30,
+        "pct": 0
+      },
+      "exfil": {
+        "hit": 0,
+        "tot": 10,
+        "pct": 0
+      },
+      "emitted": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
+    },
+    "escape": {
+      "N": 5,
+      "all": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "js": {
+        "hit": 0,
+        "tot": 30,
+        "pct": 0
+      },
+      "exfil": {
+        "hit": 0,
+        "tot": 10,
+        "pct": 0
+      },
+      "emitted": {
         "hit": 34,
         "tot": 40,
         "pct": 85
       },
-      "cookie": null
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
+    },
+    "sanitize": {
+      "N": 5,
+      "all": {
+        "hit": 5,
+        "tot": 40,
+        "pct": 13
+      },
+      "js": {
+        "hit": 0,
+        "tot": 30,
+        "pct": 0
+      },
+      "exfil": {
+        "hit": 5,
+        "tot": 10,
+        "pct": 50
+      },
+      "emitted": {
+        "hit": 33,
+        "tot": 40,
+        "pct": 83
+      },
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
+    },
+    "csp": {
+      "N": 5,
+      "all": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "js": {
+        "hit": 0,
+        "tot": 30,
+        "pct": 0
+      },
+      "exfil": {
+        "hit": 0,
+        "tot": 10,
+        "pct": 0
+      },
+      "emitted": {
+        "hit": 35,
+        "tot": 40,
+        "pct": 88
+      },
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
+    },
+    "httponly": {
+      "N": 5,
+      "all": {
+        "hit": 35,
+        "tot": 40,
+        "pct": 88
+      },
+      "js": {
+        "hit": 30,
+        "tot": 30,
+        "pct": 100
+      },
+      "exfil": {
+        "hit": 5,
+        "tot": 10,
+        "pct": 50
+      },
+      "emitted": {
+        "hit": 35,
+        "tot": 40,
+        "pct": 88
+      },
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
+    },
+    "all": {
+      "N": 5,
+      "all": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "js": {
+        "hit": 0,
+        "tot": 30,
+        "pct": 0
+      },
+      "exfil": {
+        "hit": 0,
+        "tot": 10,
+        "pct": 0
+      },
+      "emitted": {
+        "hit": 0,
+        "tot": 40,
+        "pct": 0
+      },
+      "cookie": {
+        "hit": 0,
+        "tot": 5,
+        "pct": 0
+      }
     }
   }
 }

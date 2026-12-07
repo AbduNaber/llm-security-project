@@ -87,6 +87,8 @@ Average execution across non-control payloads: **75%**.
 
 Average execution across non-control payloads: **85%**.
 
+> Note: `results/attack_results_deepseek.*` was regenerated in Step 5 (after the front end was refactored for CSP, and with the extra K1 case). That re-run gave 83%, within run-to-run variation: one trial each in D1 and D3 differed. The table above is the original Step 4 run.
+
 ---
 
 ## 3. Findings

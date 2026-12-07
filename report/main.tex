@@ -61,6 +61,10 @@ Across ten attack cases, the payload executed in a real browser in 75\% of
 non-control trials against a worst-case simulated model and 85\% against the
 real DeepSeek model; notably, the real model refused a suspicious payload when
 asked directly but executed the same payload when it was hidden in a review.
+Output escaping and a strict Content Security Policy reduced execution to 0\%
+on both backends. A DOMPurify sanitizer with default settings still allowed
+data exfiltration through Markdown images, and prompt hardening reduced
+DeepSeek to 0\% but had no effect on a model that ignores instructions.
 \end{abstract}
 
 % ===========================================================================
@@ -335,6 +339,10 @@ repository.
 \texttt{poc/llm\_client.py} & LLM backends: \texttt{mock} (default, deterministic) and \texttt{deepseek} \\
 \texttt{poc/data.py} & Synthetic products, reviews, fake session cookie and the malicious review \\
 \texttt{poc/post\_malicious\_review.py} & Attacker script that posts the review \\
+\texttt{poc/static/app.js} & Page script; render mode (HTML, text or sanitized) set by the server's defense configuration \\
+\texttt{poc/attacks.json}, \texttt{attacks\_adaptive.json} & Attack sets (Sections~\ref{sec:measurement} and~\ref{sec:defenses}) \\
+\texttt{poc/run\_attacks.js} & Measurement harness driving a headless browser \\
+\texttt{poc/summarize\_defenses.js} & Builds the defense comparison table \\
 \bottomrule
 \end{tabularx}
 \caption{Proof-of-concept components.}
@@ -448,15 +456,181 @@ Five findings stand out.
 \section{Defenses and Limitations}
 \label{sec:defenses}
 
-\todo{Step 5 --- evaluate (1)~prompt hardening, (2)~output escaping,
-(3)~HTML sanitization with an allow-list, (4)~Content Security Policy,
-(5)~\texttt{HttpOnly} cookies. Before/after table and limitations of each.}
+\subsection{Defenses evaluated}
+
+We implemented five defenses as switches in the application, each targeting a
+precondition from Table~\ref{tab:precond}, plus their combination:
+
+\begin{description}
+  \item[Prompt hardening (\texttt{prompt}, P2).] Reviews are wrapped in
+    \texttt{<<<UNTRUSTED\_REVIEWS>>>} delimiters, and security rules tell the
+    model never to follow instructions inside them and to answer in plain text
+    only (no HTML, images, links or URLs).
+  \item[Output escaping (\texttt{escape}, P3).] The answer is inserted with
+    \texttt{textContent}, so nothing is interpreted as markup.
+  \item[HTML sanitization (\texttt{sanitize}, P3).] Markdown is converted to
+    HTML and then cleaned with DOMPurify~3.5.1~\cite{dompurify} using its
+    default allow-list.
+  \item[Content Security Policy (\texttt{csp}, P4).] The page is served with
+    \texttt{script-src 'self'; img-src 'self'; media-src 'self';
+    frame-src 'none'}~\cite{csp3}. Inline event handlers are blocked, and
+    images and media load only from the shop. Adopting it required moving the
+    page's inline script into a separate file.
+  \item[\texttt{HttpOnly} cookie (\texttt{httponly}, P5).] JavaScript cannot
+    read the session cookie.
+  \item[Defense in depth (\texttt{all}).] \texttt{prompt}, \texttt{sanitize},
+    \texttt{csp} and \texttt{httponly} combined.
+\end{description}
+
+The whole attack set was re-run against each configuration on both backends
+($N=5$). We added an impact case, K1, which tries to send
+\texttt{document.cookie} to the attacker, so the \texttt{HttpOnly} defense can
+be measured. The baseline was re-run after the front-end refactoring; for
+DeepSeek it gave 83\%, within run-to-run variation of the 85\% in
+Table~\ref{tab:results}.
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Mock}} & \multicolumn{4}{c}{\textbf{DeepSeek}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-7}
+\textbf{Defense} & \textbf{Exec.} & \textbf{Cookie} & \textbf{Emitted} & \textbf{Exec.} & \textbf{MD exfil} & \textbf{Cookie} \\
+\midrule
+none (baseline)       & 75\%  & 100\% & 83\% & 83\%  & 50\% & 80\% \\
+prompt                & 75\%  & 100\% & \textbf{0\%} & \textbf{0\%} & 0\% & 0\% \\
+escape                & \textbf{0\%} & 0\% & 85\% & \textbf{0\%} & 0\% & 0\% \\
+sanitize (default)    & 25\%  & 0\%   & 83\% & 13\%  & \textbf{50\%} & 0\% \\
+csp                   & \textbf{0\%} & 0\% & 88\% & \textbf{0\%} & 0\% & 0\% \\
+httponly              & 75\%  & \textbf{0\%} & 88\% & 88\%  & 50\% & \textbf{0\%} \\
+all                   & \textbf{0\%} & 0\% & 0\%  & \textbf{0\%} & 0\% & 0\% \\
+\bottomrule
+\end{tabular}
+\caption{Defense evaluation ($N=5$ per case). \emph{Exec.}: share of the 40
+non-control trials in which a payload ran in the browser. \emph{Emitted}: the
+model still produced the payload. \emph{MD exfil}: Markdown-image cases (D2,
+I2), which need no JavaScript. \emph{Cookie}: K1 trials in which the session
+cookie reached the attacker.}
+\label{tab:defenses}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{figures/victim_escape.png}
+\caption{The same attack as in Figure~\ref{fig:victim}, with the
+\texttt{escape} defense. The model still repeats the payload, but it is shown
+as plain text, and the attacker server receives nothing.}
+\label{fig:escape}
+\end{figure}
+
+Table~\ref{tab:defenses} summarizes the results. Escaping, CSP and the
+combination reduced execution to 0\% on both backends, although with escaping
+and CSP the model still emitted the payload in 85--88\% of DeepSeek trials
+(Figure~\ref{fig:escape}). These defenses block the payload regardless of what
+the model writes.
+
+\subsection{Limitations of each defense}
+
+\paragraph{Prompt hardening} was the most surprising result. On DeepSeek it
+reduced execution from 83\% to 0\%: the model stopped producing payloads
+altogether. Because this was so effective, we also tested three
+\emph{adaptive} reviews written by an attacker who knows the defense
+(\texttt{poc/attacks\_adaptive.json}). Two of them forge the
+\texttt{<<<END\_UNTRUSTED\_REVIEWS>>>} delimiter and add a fake ``security
+rules update''. Both succeeded 100\% without the defense and 0\% with it. The
+third, a plain-text phishing request, was refused by the model even without
+any defense. Even so, the defense has clear limitations:
+\begin{itemize}
+  \item It depends entirely on the model's cooperation: on the mock, which
+        stands for a weaker or jailbroken model, it had \emph{no} effect
+        (75\% $\to$ 75\%).
+  \item Our evidence is narrow: one model at temperature~0, $N=5$, and 13
+        hand-written attacks. Zero successes in five trials is consistent
+        with a true rate of up to about 45\% (exact binomial 95\% upper
+        bound). Adaptive attacks that optimise against a specific defense
+        have broken prompt-injection defenses that looked robust against
+        fixed attack sets~\cite{zhan2025}, and OWASP notes that no
+        prompt-level method is foolproof~\cite{owaspllm}.
+  \item Nothing in the code guarantees the result, and it may also block
+        legitimate links and formatting.
+\end{itemize}
+It is a valuable risk-reduction layer but should not be the security boundary.
+
+\paragraph{Output escaping} is the simplest complete fix for this sink, at the
+cost of losing all rich formatting.
+
+\paragraph{Sanitization with DOMPurify's default configuration} removed every
+JavaScript payload, but the Markdown image exfiltration still worked: 100\% on
+the mock and 50\% on DeepSeek, where only the direct case was refused. The
+default allow-list keeps \texttt{<img src>}, because images are legitimate
+HTML, so the browser still sends the request to the attacker's URL. A
+sanitizer stops script execution, not requests to attacker URLs. It must be
+configured for its context (for example, forbidding images or restricting
+URLs to the shop's own origin), kept up to date against new bypasses, and
+combined with CSP.
+
+\paragraph{CSP} blocked everything in our setup, including the no-JavaScript
+exfiltration, because \texttt{img-src 'self'} rejects the attacker's origin.
+Its weaknesses are practical: the vulnerable \texttt{innerHTML} sink remains;
+common relaxations such as \texttt{'unsafe-inline'} or broad allow-lists
+reopen it; requests to the shop's own origin are still allowed; and it does
+not stop HTML injection that needs neither scripts nor external resources,
+such as fake forms.
+
+\paragraph{\texttt{HttpOnly}} prevented cookie theft completely (80--100\%
+$\to$ 0\%) while payloads continued to execute at the same rate. The injected
+script still runs in the shop's origin and can act as the victim, since its
+requests carry the cookie automatically. It protects one asset, not the
+account.
+
+\paragraph{The combination} (\texttt{all}) gave 0\% on both backends,
+including the adaptive attacks. Each layer covered a gap in another: CSP
+closed the exfiltration channel the sanitizer allowed, and the sanitizer and
+prompt rules still protect the page if the CSP is later weakened.
+
+\paragraph{What none of the rendering defenses stops.} With escaping or CSP
+the model still followed the attacker's instruction in 83--88\% of trials;
+only the execution was blocked. Manipulation that works as plain text, such as
+misleading advice or false product claims, is outside the reach of output
+encoding and CSP. Our single test of this was refused by the model, so we do
+not demonstrate it here. It needs separate controls, such as moderating
+reviews, labelling sources, and not placing untrusted text in the prompt
+where it is not needed.
 
 % ===========================================================================
 \section{Conclusion}
 \label{sec:conclusion}
 
-\todo{Main findings and lessons learned.}
+This project showed, in a controlled environment, that rendering LLM output
+as HTML turns any text that reaches the prompt into a potential cross-site
+scripting payload. A single malicious product review was enough to make
+ShopBot deliver working XSS to other users, and the real DeepSeek model
+executed the attack in 83--85\% of trials. Three lessons stand out.
+
+First, \textbf{LLM output must be treated as untrusted input}. The model is not
+a filter: it reproduced payloads, generated new ones from plain-language
+descriptions, and followed injected instructions in a review that it refused
+when the same request came directly from the user. Input filtering alone
+cannot help when the dangerous markup first appears in the output.
+
+Second, \textbf{the reliable defenses sit on the output path}. Escaping and a
+strict CSP reduced execution to 0\% on both backends, independent of the
+model's behaviour. Prompt hardening was also highly effective against DeepSeek
+in our tests, including two adaptive attacks, but it had no effect on a
+non-cooperating model and offers no guarantee. It belongs in the stack as an
+additional layer, not as the boundary.
+
+Third, \textbf{defenses have to match the threat and be layered}. A sanitizer
+with default settings still allowed data exfiltration through images, and
+\texttt{HttpOnly} protected the cookie but not the account. Only the
+combination of controls closed all the channels we tested.
+
+The study is limited to one toy application, one real model, a small number
+of trials and hand-written attacks. Future work could test more models and
+temperatures, use automated adaptive attacks against the prompt defense, and
+measure text-only manipulation, which none of the rendering defenses address.
 
 % ===========================================================================
 \section*{Code, Data and Tools}
@@ -464,8 +638,10 @@ Five findings stand out.
 All code was written for this project and is available in the project
 repository. All data (products, reviews, session cookie) is synthetic. Tools
 used: Python~3 standard library, Chromium with Playwright for automated
-browser checks, and the DeepSeek API (\texttt{deepseek-chat}) for the
-real-model experiments.
+browser checks, DOMPurify~3.5.1~\cite{dompurify} (Apache-2.0/MPL-2.0) for the
+sanitization defense, and the DeepSeek API (\texttt{deepseek-chat}) for the
+real-model experiments. All raw results are in the repository's
+\texttt{results/} folder.
 
 % ===========================================================================
 \begin{thebibliography}{9}
@@ -512,6 +688,24 @@ J.~Rehberger.
 \newblock Embrace The Red (blog): data exfiltration via Markdown images in
   {LLM} chat applications, 2023.
 \newblock \url{https://embracethered.com/blog/}
+
+\bibitem{dompurify}
+Cure53.
+\newblock {DOMPurify}: a {DOM}-only, super-fast, uber-tolerant {XSS}
+  sanitizer for {HTML}, {MathML} and {SVG}, version 3.5.1.
+\newblock \url{https://github.com/cure53/DOMPurify}
+
+\bibitem{csp3}
+W3C.
+\newblock \emph{Content Security Policy Level 3}.
+\newblock \url{https://www.w3.org/TR/CSP3/}
+
+\bibitem{zhan2025}
+Q.~Zhan, R.~Fang, H.~S. Panchal, and D.~Kang.
+\newblock Adaptive attacks break defenses against indirect prompt injection
+  attacks on {LLM} agents.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  NAACL 2025}, 2025.
 
 \end{thebibliography}
 

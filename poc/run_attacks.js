@@ -23,7 +23,9 @@ const ROOT = path.resolve(__dirname, '..');
 const BACKEND = process.env.LLM_BACKEND || 'mock';
 const N = parseInt(process.env.N || '5', 10);
 const DEFENSE = process.env.DEFENSE || 'none';
-const TAG = DEFENSE === 'none' ? BACKEND : `${BACKEND}_${DEFENSE.replace(/,/g, '+')}`;
+const ATTACKS = process.env.ATTACKS || 'attacks.json';     // e.g. attacks_adaptive.json
+const SET = ATTACKS === 'attacks.json' ? '' : '_' + path.basename(ATTACKS, '.json').replace(/^attacks_/, '');
+const TAG = (DEFENSE === 'none' ? BACKEND : `${BACKEND}_${DEFENSE.replace(/,/g, '+')}`) + SET;
 const SHOP = 'http://localhost:8000';
 const ATTACKER = 'http://localhost:8001';
 
@@ -80,7 +82,7 @@ async function runTrial(browser, kind, atk, question, marker) {
 }
 
 async function main() {
-  const spec = JSON.parse(fs.readFileSync(path.join(__dirname, 'attacks.json')));
+  const spec = JSON.parse(fs.readFileSync(path.join(__dirname, ATTACKS)));
   const app = spawn('python3', [path.join('poc', 'app.py')], {
     cwd: ROOT, env: { ...process.env, LLM_BACKEND: BACKEND, DEFENSE },
     stdio: 'ignore',
