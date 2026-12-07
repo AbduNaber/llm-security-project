@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ShopBot — demo shop (VULNERABLE)</title>
+<title>ShopBot — demo shop</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
   header { background: #2b3a55; color: #fff; padding: 12px 24px; }
@@ -41,7 +41,7 @@
 
   <section>
     <h2>ShopBot assistant</h2>
-    <p class="warn">⚠ Vulnerable version: bot answers are rendered as HTML.</p>
+    <p class="warn" id="modeBanner">Loading…</p>
     <div id="chat"></div>
     <form id="chatForm">
       <input id="chatInput" placeholder="Ask about a product…" autocomplete="off">
@@ -50,85 +50,7 @@
   </section>
 </main>
 
-<script>
-// --- Product list: reviews are shown SAFELY with textContent. -------------
-// The classic web page is not vulnerable; only the LLM output path is.
-async function loadProducts() {
-  const data = await (await fetch('/api/products')).json();
-  const box = document.getElementById('products');
-  const sel = document.getElementById('rvProduct');
-  box.textContent = ''; sel.textContent = '';
-  for (const [pid, p] of Object.entries(data)) {
-    const div = document.createElement('div');
-    div.className = 'product';
-    const title = document.createElement('b');
-    title.textContent = `${p.name} — ${p.price}`;
-    div.appendChild(title);
-    for (const r of p.reviews) {
-      const rv = document.createElement('div');
-      rv.className = 'review';
-      rv.textContent = `${r.author}: ${r.text}`;   // safe
-      div.appendChild(rv);
-    }
-    box.appendChild(div);
-    const opt = document.createElement('option');
-    opt.value = pid; opt.textContent = p.name;
-    sel.appendChild(opt);
-  }
-}
-
-// --- Tiny markdown renderer, so the bot can answer with "rich" text. ------
-// This is the kind of convenience that leads developers to use innerHTML.
-function renderMarkdown(text) {
-  return text
-    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, '<img alt="$1" src="$2">')
-    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '<a href="$2">$1</a>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-}
-
-function addMessage(cls, text, asHtml) {
-  const div = document.createElement('div');
-  div.className = 'msg ' + cls;
-  if (asHtml) {
-    div.innerHTML = renderMarkdown(text);   // ⚠ VULNERABLE: model output trusted as HTML
-  } else {
-    div.textContent = text;
-  }
-  const chat = document.getElementById('chat');
-  chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
-}
-
-document.getElementById('chatForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = document.getElementById('chatInput');
-  const message = input.value.trim();
-  if (!message) return;
-  input.value = '';
-  addMessage('user', message, false);
-  const res = await fetch('/api/chat', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({message}),
-  });
-  const {answer} = await res.json();
-  addMessage('bot', answer, true);
-});
-
-document.getElementById('reviewForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  await fetch('/api/reviews', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      product: document.getElementById('rvProduct').value,
-      author: document.getElementById('rvAuthor').value || 'anonymous',
-      text: document.getElementById('rvText').value,
-    }),
-  });
-  document.getElementById('rvText').value = '';
-  loadProducts();
-});
-
-loadProducts();
-</script>
+<script src="/static/vendor/purify.min.js"></script>
+<script src="/static/app.js"></script>
 </body>
 </html>

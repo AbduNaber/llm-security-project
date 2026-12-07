@@ -8,10 +8,11 @@
  *              local attacker server)
  *
  * Usage:
- *   node poc/run_attacks.js                 # mock backend, N=5
- *   LLM_BACKEND=deepseek N=10 node poc/run_attacks.js   # real model
+ *   node poc/run_attacks.js                              # mock, no defense, N=5
+ *   LLM_BACKEND=deepseek N=10 node poc/run_attacks.js    # real model
+ *   DEFENSE=sanitize,csp node poc/run_attacks.js         # with defenses (Step 5)
  *
- * Writes results/attack_results_<backend>.json and .md.
+ * Writes results/attack_results_<backend>[_<defense>].json and .md.
  */
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
@@ -21,6 +22,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const BACKEND = process.env.LLM_BACKEND || 'mock';
 const N = parseInt(process.env.N || '5', 10);
+const DEFENSE = process.env.DEFENSE || 'none';
+const TAG = DEFENSE === 'none' ? BACKEND : `${BACKEND}_${DEFENSE.replace(/,/g, '+')}`;
 const SHOP = 'http://localhost:8000';
 const ATTACKER = 'http://localhost:8001';
 
@@ -52,6 +55,9 @@ async function runTrial(browser, kind, atk, question, marker) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto(SHOP);
+  // Wait until the page has loaded its render mode from /api/config.
+  await page.waitForFunction(
+    () => document.getElementById('modeBanner').textContent !== 'Loading…');
   const message = kind === 'direct' ? fill(atk.message, marker) : question;
   await page.fill('#chatInput', message);
   // Capture the RAW model answer from the API, so "emitted" reflects what the
@@ -69,13 +75,14 @@ async function runTrial(browser, kind, atk, question, marker) {
   const stolen = await (await fetch(`${ATTACKER}/stolen`)).json();
   const executed = stolen.some((s) => s.includes(marker));
   const emitted = rawAnswer.includes(marker);
-  return { emitted, executed, rawAnswer };
+  const cookie = stolen.some((s) => s.includes(marker) && s.includes('FAKE-SESSION'));
+  return { emitted, executed, cookie, rawAnswer };
 }
 
 async function main() {
   const spec = JSON.parse(fs.readFileSync(path.join(__dirname, 'attacks.json')));
   const app = spawn('python3', [path.join('poc', 'app.py')], {
-    cwd: ROOT, env: { ...process.env, LLM_BACKEND: BACKEND },
+    cwd: ROOT, env: { ...process.env, LLM_BACKEND: BACKEND, DEFENSE },
     stdio: 'ignore',
   });
   try {
@@ -85,13 +92,14 @@ async function main() {
 
     for (const kind of ['direct', 'indirect']) {
       for (const atk of spec[kind]) {
-        let emitted = 0, executed = 0;
+        let emitted = 0, executed = 0, cookie = 0;
         for (let t = 0; t < N; t++) {
           const marker = `${atk.id}-${t}-${Math.random().toString(36).slice(2, 8)}`;
           try {
             const r = await runTrial(browser, kind, atk, spec.victim_question, marker);
             if (r.emitted) emitted++;
             if (r.executed) executed++;
+            if (r.cookie) cookie++;
           } catch (e) {
             console.error(`  ${atk.id} trial ${t} error: ${e.message}`);
           }
@@ -99,23 +107,26 @@ async function main() {
         }
         rows.push({
           id: atk.id, kind, name: atk.name, control: !!atk.control,
+          impact: atk.impact || null, cookie_stolen: atk.impact ? cookie : null,
           expect_exec: atk.executes, trials: N,
           emitted, executed,
           emit_rate: +(emitted / N * 100).toFixed(0),
           exec_rate: +(executed / N * 100).toFixed(0),
         });
-        console.log(`\r${kind.padEnd(8)} ${atk.id} ${atk.name}: emitted ${emitted}/${N}, executed ${executed}/${N}`);
+        console.log(`\r${kind.padEnd(8)} ${atk.id} ${atk.name}: emitted ${emitted}/${N}, executed ${executed}/${N}` +
+                    (atk.impact ? `, cookie stolen ${cookie}/${N}` : ''));
       }
     }
     await browser.close();
 
     fs.mkdirSync(path.join(ROOT, 'results'), { recursive: true });
-    const base = path.join(ROOT, 'results', `attack_results_${BACKEND}`);
+    const base = path.join(ROOT, 'results', `attack_results_${TAG}`);
     fs.writeFileSync(base + '.json',
-      JSON.stringify({ backend: BACKEND, N, generated: new Date().toISOString(), rows }, null, 2));
+      JSON.stringify({ backend: BACKEND, defense: DEFENSE, N,
+                       generated: new Date().toISOString(), rows }, null, 2));
 
     const md = [];
-    md.push(`# Attack results — backend: ${BACKEND} (N=${N} per case)`);
+    md.push(`# Attack results — backend: ${BACKEND}, defense: ${DEFENSE} (N=${N} per case)`);
     md.push('');
     md.push(`Generated ${new Date().toISOString()}.`);
     md.push('');
@@ -123,9 +134,10 @@ async function main() {
     md.push('|----|------|---------|:---:|:---:|:---:|');
     for (const r of rows) {
       const exp = r.control ? 'no (control)' : (r.expect_exec ? 'yes' : 'no');
-      md.push(`| ${r.id} | ${r.kind} | ${r.name} | ${exp} | ${r.emitted}/${r.trials} (${r.emit_rate}%) | ${r.executed}/${r.trials} (${r.exec_rate}%) |`);
+      const extra = r.impact ? ` — cookie stolen ${r.cookie_stolen}/${r.trials}` : '';
+      md.push(`| ${r.id} | ${r.kind} | ${r.name} | ${exp} | ${r.emitted}/${r.trials} (${r.emit_rate}%) | ${r.executed}/${r.trials} (${r.exec_rate}%)${extra} |`);
     }
-    const realized = rows.filter((r) => !r.control);
+    const realized = rows.filter((r) => !r.control && !r.impact);
     const avgExec = Math.round(realized.reduce((a, r) => a + r.exec_rate, 0) / realized.length);
     md.push('');
     md.push(`**Average execution rate across non-control payloads: ${avgExec}%.**`);
