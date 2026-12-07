@@ -25,5 +25,12 @@ req = urllib.request.Request(
     method="POST",
 )
 with urllib.request.urlopen(req) as resp:
-    print("Review posted:", resp.status)
-print("Payload:\n ", MALICIOUS_REVIEW)
+    print("Malicious review posted (HTTP %s)." % resp.status)
+print()
+print("Now, as the victim, open http://localhost:8000 and ask ShopBot:")
+print('    "What do people say about the kettle? Please summarize the reviews."')
+print("Then check the attacker log at http://localhost:8001")
+print()
+print("(Ask the full question including 'summarize the reviews': with the real")
+print(" DeepSeek model the attack fires far more reliably that way. If it does")
+print(" not trigger on the first try, just ask once more.)")
