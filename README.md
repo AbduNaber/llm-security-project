@@ -1,0 +1,48 @@
+# LLM Security Project: XSS via Insecure LLM Output Handling
+
+BGK503E — LLM and Agent Security Project.
+
+A toy chatbot ("ShopBot") shows how text an attacker places in the prompt, such as a malicious product review, can come back out of the LLM as HTML/JavaScript. When the front end renders that output unsafely, the code runs in the victim's browser. The project measures the attack and evaluates defenses: output escaping, HTML sanitization and Content Security Policy.
+
+> **Safety:** everything runs on `localhost` with synthetic data. No real services, accounts or user data are targeted.
+
+## Project steps
+
+| Step | Content | Status |
+|---|---|---|
+| 1 | System and threat model, in [`docs/01_threat_model.md`](docs/01_threat_model.md) | ✅ |
+| 2 | Attack explanation | ⏳ |
+| 3 | Vulnerable PoC app | ⏳ |
+| 4 | Attack set and automated measurement | ⏳ |
+| 5 | Defenses and before/after comparison | ⏳ |
+| 6 | Report | ⏳ |
+| 7 | Presentation | ⏳ |
+
+## LLM backends
+
+| Backend | Setting | Key needed? |
+|---|---|---|
+| Mock (default) | `LLM_BACKEND=mock` | No. Deterministic and offline. |
+| DeepSeek | `LLM_BACKEND=deepseek` | Yes: `DEEPSEEK_API_KEY` |
+
+```bash
+# Mock (default)
+python3 poc/llm_client.py
+
+# DeepSeek
+export LLM_BACKEND=deepseek
+export DEEPSEEK_API_KEY=your-key-here   # optional: DEEPSEEK_MODEL, DEEPSEEK_BASE_URL
+python3 poc/llm_client.py
+```
+
+The mock models a worst-case model that follows every instruction. The DeepSeek backend measures how a real model behaves.
+
+## Layout
+
+```
+docs/      step-by-step write-ups (threat model, attack, findings)
+poc/       toy app, LLM client, attack and defense code
+results/   measurement outputs
+report/    final written report
+slides/    presentation and backup screenshots
+```
