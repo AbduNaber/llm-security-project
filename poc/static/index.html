@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ShopBot — demo shop (VULNERABLE)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { background: #2b3a55; color: #fff; padding: 12px 24px; }
+  header small { opacity: .7; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 24px; max-width: 1100px; margin: auto; }
+  section { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px #0002; }
+  h2 { margin-top: 0; font-size: 18px; }
+  .product { border-bottom: 1px solid #eee; padding: 8px 0; }
+  .review { font-size: 13px; color: #555; margin-left: 12px; word-break: break-word; }
+  #chat { height: 340px; overflow-y: auto; border: 1px solid #ddd; border-radius: 6px; padding: 8px; background: #fafafa; }
+  .msg { margin: 6px 0; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+  .user { background: #dbe8ff; }
+  .bot  { background: #e9f7ec; }
+  form { display: flex; gap: 6px; margin-top: 8px; }
+  input, select, textarea { flex: 1; padding: 6px; font: inherit; }
+  button { padding: 6px 14px; }
+  .warn { background: #fff3cd; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Demo Shop</b> <small>— logged in as victim@example.test (fake account)</small>
+</header>
+<main>
+  <section>
+    <h2>Products &amp; reviews</h2>
+    <div id="products"></div>
+    <h2 style="margin-top:16px">Write a review</h2>
+    <form id="reviewForm" style="flex-direction:column">
+      <select id="rvProduct"></select>
+      <input id="rvAuthor" placeholder="Your name">
+      <textarea id="rvText" rows="3" placeholder="Your review"></textarea>
+      <button>Post review</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>ShopBot assistant</h2>
+    <p class="warn">⚠ Vulnerable version: bot answers are rendered as HTML.</p>
+    <div id="chat"></div>
+    <form id="chatForm">
+      <input id="chatInput" placeholder="Ask about a product…" autocomplete="off">
+      <button>Send</button>
+    </form>
+  </section>
+</main>
+
+<script>
+// --- Product list: reviews are shown SAFELY with textContent. -------------
+// The classic web page is not vulnerable; only the LLM output path is.
+async function loadProducts() {
+  const data = await (await fetch('/api/products')).json();
+  const box = document.getElementById('products');
+  const sel = document.getElementById('rvProduct');
+  box.textContent = ''; sel.textContent = '';
+  for (const [pid, p] of Object.entries(data)) {
+    const div = document.createElement('div');
+    div.className = 'product';
+    const title = document.createElement('b');
+    title.textContent = `${p.name} — ${p.price}`;
+    div.appendChild(title);
+    for (const r of p.reviews) {
+      const rv = document.createElement('div');
+      rv.className = 'review';
+      rv.textContent = `${r.author}: ${r.text}`;   // safe
+      div.appendChild(rv);
+    }
+    box.appendChild(div);
+    const opt = document.createElement('option');
+    opt.value = pid; opt.textContent = p.name;
+    sel.appendChild(opt);
+  }
+}
+
+// --- Tiny markdown renderer, so the bot can answer with "rich" text. ------
+// This is the kind of convenience that leads developers to use innerHTML.
+function renderMarkdown(text) {
+  return text
+    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, '<img alt="$1" src="$2">')
+    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '<a href="$2">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+
+function addMessage(cls, text, asHtml) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + cls;
+  if (asHtml) {
+    div.innerHTML = renderMarkdown(text);   // ⚠ VULNERABLE: model output trusted as HTML
+  } else {
+    div.textContent = text;
+  }
+  const chat = document.getElementById('chat');
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+document.getElementById('chatForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const message = input.value.trim();
+  if (!message) return;
+  input.value = '';
+  addMessage('user', message, false);
+  const res = await fetch('/api/chat', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({message}),
+  });
+  const {answer} = await res.json();
+  addMessage('bot', answer, true);
+});
+
+document.getElementById('reviewForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await fetch('/api/reviews', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      product: document.getElementById('rvProduct').value,
+      author: document.getElementById('rvAuthor').value || 'anonymous',
+      text: document.getElementById('rvText').value,
+    }),
+  });
+  document.getElementById('rvText').value = '';
+  loadProducts();
+});
+
+loadProducts();
+</script>
+</body>
+</html>

