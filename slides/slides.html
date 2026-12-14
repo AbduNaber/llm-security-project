@@ -11,15 +11,19 @@
   html, body { margin:0; height:100%; }
   body { background:var(--bg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
          color:var(--ink); display:flex; align-items:center; justify-content:center; }
-  #deck { width:min(960px, 94vw); aspect-ratio:16/9; background:var(--card);
-          border-radius:14px; box-shadow:0 18px 50px #0008; position:relative; overflow:hidden; }
-  .slide { position:absolute; inset:0; padding:54px 64px; display:none;
+  /* Fixed 960x540 canvas, scaled as a whole to fit the window (like PowerPoint). */
+  body { overflow:hidden; }
+  #deck { width:960px; height:540px; flex:none; background:var(--card);
+          border-radius:14px; box-shadow:0 18px 50px #0008; position:relative; overflow:hidden;
+          transform:scale(var(--s, 1)); }
+  .slide { position:absolute; inset:0; padding:54px 64px 72px; display:none;
            flex-direction:column; }
   .slide.active { display:flex; animation:fade .25s ease; }
   @keyframes fade { from {opacity:0; transform:translateY(6px);} to {opacity:1; transform:none;} }
   h1 { font-size:40px; line-height:1.12; margin:0 0 10px; }
   h2 { font-size:30px; margin:0 0 22px; color:var(--accent); }
-  p, li { font-size:22px; line-height:1.5; color:var(--ink); }
+  p, li { font-size:22px; line-height:1.45; color:var(--ink); }
+  p { margin:0 0 16px; }
   li { margin:10px 0; }
   .muted { color:var(--muted); }
   .big { font-size:26px; }
@@ -38,10 +42,9 @@
   .flow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:18px; margin-top:8px; }
   .step { background:#f1f5f9; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
   .arrow { color:var(--muted); font-size:22px; }
-  .shot { max-height:46vh; border:1px solid var(--line); border-radius:8px; align-self:center; margin-top:8px; }
+  .shot { max-height:300px; border:1px solid var(--line); border-radius:8px; align-self:center; margin-top:8px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:26px; align-items:center; }
   footer { position:absolute; bottom:14px; right:20px; font-size:13px; color:var(--muted); }
-  .kbd { position:absolute; bottom:14px; left:20px; font-size:13px; color:var(--muted); }
   .lead { font-size:25px; }
   .quote { background:#fff5f5; border-left:4px solid var(--danger); padding:12px 16px;
            font-family: ui-monospace, Menlo, Consolas, monospace; font-size:16px; border-radius:4px; }
@@ -52,7 +55,8 @@
     #deck { width:960px; aspect-ratio:auto; box-shadow:none; border-radius:0; }
     .slide { display:flex !important; position:relative; inset:auto;
              width:960px; height:540px; page-break-after:always; animation:none; }
-    .kbd { display:none; }
+    #deck { transform:none; }
+    body { overflow:visible; }
   }
 </style>
 </head>
@@ -73,11 +77,11 @@
     <div class="fill">
       <p class="lead">Chatbots built on LLMs often show the model's answer as <b>HTML</b>,
       so it can have bold text, links and images.</p>
-      <p class="lead" style="margin-top:18px">But the answer is shaped by <b>everyone</b> who
+      <p class="lead">But the answer is shaped by <b>everyone</b> who
       put text into the prompt — including an attacker.</p>
-      <p class="lead bad" style="margin-top:18px">If that output is trusted, the LLM becomes a
+      <p class="lead bad">If that output is trusted, the LLM becomes a
       delivery channel for classic web attacks (XSS).</p>
-      <p class="muted" style="margin-top:18px">OWASP LLM05: Improper Output Handling · CWE-79</p>
+      <p class="muted" style="margin:6px 0 0">OWASP LLM05: Improper Output Handling · CWE-79</p>
     </div>
   </section>
 
@@ -205,7 +209,6 @@
   </section>
 
   <footer id="pos"></footer>
-  <div class="kbd">← → to move · F fullscreen</div>
 </div>
 
 <script>
@@ -230,7 +233,14 @@
   document.getElementById('deck').addEventListener('click', (e) => {
     show(i + (e.clientX > window.innerWidth / 2 ? 1 : -1));
   });
+  function fit() {
+    const s = Math.min(window.innerWidth / 960, window.innerHeight / 540) * 0.96;
+    document.getElementById('deck').style.setProperty('--s', s);
+  }
+  window.addEventListener('resize', fit);
+  fit();
   show(0);
+  // Keys: ← → (or click left/right half) to move, F for fullscreen.
 </script>
 </body>
 </html>
