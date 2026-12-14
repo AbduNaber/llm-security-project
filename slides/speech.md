@@ -87,11 +87,11 @@ victim did nothing wrong — they asked a normal question.
 
 ## Slide 8 — How often does it work?
 
-Is this just one lucky case? I measured it. I wrote ten attacks, ran each five
-times, and checked in a real browser whether the code actually executed.
+Is this just one lucky case? I measured it. I wrote eight attacks against the
+real DeepSeek model, ran each five times, and checked in a real browser whether
+the code actually executed.
 
-Against a worst-case simulated model it worked 75% of the time. Against the real
-DeepSeek model, 85%. Two interesting findings: the real model even *wrote* new
+It executed in 34 of 40 tries, so 85% of the time. Two interesting findings: the real model even *wrote* new
 payloads for me when I only described them in words. And one payload that it
 refused when I asked directly, it happily produced when the request was hidden
 inside a review.

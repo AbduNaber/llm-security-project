@@ -161,12 +161,9 @@
   <!-- 8 -->
   <section class="slide">
     <h2>How often does it work?</h2>
-    <p class="muted">10 attacks × 5 runs, checked in a real browser.</p>
-    <table style="margin-top:14px">
-      <tr><th>Model</th><th class="n">Payload executed</th></tr>
-      <tr><td>Mock (worst-case)</td><td class="n">75%</td></tr>
-      <tr><td>DeepSeek (real model)</td><td class="n bad">85%</td></tr>
-    </table>
+    <p class="muted">Real model: DeepSeek (deepseek-chat). 8 attacks &times; 5 runs = 40 tries, checked in a real browser.</p>
+    <p style="margin:18px 0 6px"><span class="bad" style="font-size:56px">85%</span>
+      <span class="big">&nbsp;of tries ran the attacker's code (34 of 40)</span></p>
     <ul style="margin-top:22px">
       <li>The real model even <b>wrote</b> payloads from a plain description.</li>
       <li>A payload it refused when asked directly, it ran when hidden in a review.</li>
