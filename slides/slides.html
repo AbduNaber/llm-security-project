@@ -50,6 +50,7 @@
   /* Print / PDF export: show every slide, one per page. */
   @media print {
     @page { size: 960px 540px; margin: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background:#fff; display:block; overflow:visible; }
     #deck { transform:none; height:auto; overflow:visible; }
     .slide { display:flex !important; position:relative; inset:auto;
