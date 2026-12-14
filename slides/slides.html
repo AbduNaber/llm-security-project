@@ -5,58 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XSS via LLM Output — ShopBot</title>
 <style>
-  :root { --bg:#0f1b2d; --card:#ffffff; --ink:#1c2733; --muted:#5b6b7b;
-          --accent:#2b6cb0; --danger:#c53030; --ok:#2f855a; --line:#e2e8f0; }
+  :root { --ink:#000; --muted:#555; --accent:#7a1f1f; --danger:#b00000; --ok:#1d6b2f; --line:#999; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; }
-  body { background:var(--bg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-         color:var(--ink); display:flex; align-items:center; justify-content:center; }
-  /* Fixed 960x540 canvas, scaled as a whole to fit the window (like PowerPoint). */
-  body { overflow:hidden; }
-  #deck { width:960px; height:540px; flex:none; background:var(--card);
-          border-radius:14px; box-shadow:0 18px 50px #0008; position:relative; overflow:hidden;
-          transform:scale(var(--s, 1)); }
-  .slide { position:absolute; inset:0; padding:54px 64px 72px; display:none;
-           flex-direction:column; }
-  .slide.active { display:flex; animation:fade .25s ease; }
-  @keyframes fade { from {opacity:0; transform:translateY(6px);} to {opacity:1; transform:none;} }
-  h1 { font-size:40px; line-height:1.12; margin:0 0 10px; }
-  h2 { font-size:30px; margin:0 0 22px; color:var(--accent); }
-  p, li { font-size:22px; line-height:1.45; color:var(--ink); }
-  p { margin:0 0 16px; }
-  li { margin:10px 0; }
+  body { background:#3a3a3a; font-family: Arial, Helvetica, sans-serif; color:var(--ink);
+         display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  /* Fixed 960x540 canvas, scaled as a whole to fit the window. */
+  #deck { width:960px; height:540px; flex:none; background:#fff; position:relative;
+          overflow:hidden; transform:scale(var(--s, 1)); }
+  .slide { position:absolute; inset:0; padding:30px 50px 56px; display:none; flex-direction:column; }
+  .slide.active { display:flex; }
+  h1 { font-size:36px; line-height:1.15; margin:0 0 12px; color:var(--accent); }
+  h2 { font-size:28px; margin:0 0 20px; padding-bottom:8px; color:var(--accent);
+       border-bottom:2px solid var(--accent); font-weight:bold; }
+  p, li { font-size:21px; line-height:1.4; color:var(--ink); }
+  p { margin:0 0 14px; }
+  li { margin:8px 0; }
   .muted { color:var(--muted); }
-  .big { font-size:26px; }
-  .tag { display:inline-block; background:#ebf3fb; color:var(--accent);
-         font-size:15px; font-weight:600; padding:4px 12px; border-radius:999px;
-         letter-spacing:.3px; }
+  .big { font-size:23px; }
   .center { align-items:center; justify-content:center; text-align:center; }
   .fill { flex:1; display:flex; flex-direction:column; justify-content:center; }
-  ul { margin:0; padding-left:26px; }
-  table { border-collapse:collapse; font-size:20px; width:100%; }
-  th, td { border-bottom:1px solid var(--line); padding:9px 10px; text-align:left; }
-  th { color:var(--muted); font-weight:600; }
+  ul { margin:0; padding-left:28px; list-style:square; }
+  code { font-family:"Courier New", monospace; font-size:0.95em; }
+  table { border-collapse:collapse; font-size:19px; width:100%; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:left; }
+  th { background:#e8e8e8; font-weight:bold; }
   td.n, th.n { text-align:center; }
-  .bad { color:var(--danger); font-weight:700; }
-  .good { color:var(--ok); font-weight:700; }
-  .flow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:18px; margin-top:8px; }
-  .step { background:#f1f5f9; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
-  .arrow { color:var(--muted); font-size:22px; }
-  .shot { max-height:300px; border:1px solid var(--line); border-radius:8px; align-self:center; margin-top:8px; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:26px; align-items:center; }
-  footer { position:absolute; bottom:14px; right:20px; font-size:13px; color:var(--muted); }
-  .lead { font-size:25px; }
-  .quote { background:#fff5f5; border-left:4px solid var(--danger); padding:12px 16px;
-           font-family: ui-monospace, Menlo, Consolas, monospace; font-size:16px; border-radius:4px; }
+  .bad { color:var(--danger); font-weight:bold; }
+  .good { color:var(--ok); font-weight:bold; }
+  .flow { display:flex; align-items:center; gap:10px; font-size:18px; margin-top:6px; }
+  .step { border:1px solid #000; padding:8px 12px; text-align:center; background:#fff; }
+  .arrow { font-size:22px; }
+  .shot { max-height:300px; border:1px solid var(--line); align-self:center; margin-top:4px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:30px; }
+  .lead { font-size:23px; }
+  .quote { border:1px solid var(--line); background:#f4f4f4; padding:10px 14px;
+           font-family:"Courier New", monospace; font-size:15px; }
+  /* Classic footer bar: course | title | page */
+  .bar { position:absolute; left:0; right:0; bottom:0; height:26px; background:var(--accent);
+         color:#fff; font-size:12px; display:flex; align-items:center; justify-content:space-between;
+         padding:0 16px; }
+  .title-slide { justify-content:center; }
+  .title-slide .rule { border-top:2px solid var(--accent); margin:6px 0 18px; width:100%; }
   /* Print / PDF export: show every slide, one per page. */
   @media print {
     @page { size: 960px 540px; margin: 0; }
-    body { background:#fff; display:block; }
-    #deck { width:960px; aspect-ratio:auto; box-shadow:none; border-radius:0; }
-    .slide { display:flex !important; position:relative; inset:auto;
-             width:960px; height:540px; page-break-after:always; animation:none; }
+    body { background:#fff; display:block; overflow:visible; }
     #deck { transform:none; height:auto; overflow:visible; }
-    body { overflow:visible; }
+    .slide { display:flex !important; position:relative; inset:auto;
+             width:960px; height:540px; page-break-after:always; }
+    .bar { display:none; }
+    .slide::after { content:"BGK503E \2014 LLM and Agent Security"; position:absolute; left:0; right:0; bottom:0;
+             height:26px; line-height:26px; padding:0 16px; background:var(--accent); color:#fff; font-size:12px; }
   }
 </style>
 </head>
@@ -64,11 +64,12 @@
 <div id="deck">
 
   <!-- 1 -->
-  <section class="slide active center">
-    <span class="tag">BGK503E · LLM and Agent Security</span>
-    <h1 style="margin-top:22px">When the Chatbot Writes the Exploit</h1>
-    <p class="lead muted">Cross-Site Scripting through Insecure Handling of LLM Output</p>
-    <p class="big" style="margin-top:30px">[Your Name] · [Student ID]</p>
+  <section class="slide active title-slide">
+    <h1>When the Chatbot Writes the Exploit</h1>
+    <p class="lead">Cross-Site Scripting through Insecure Handling of LLM Output</p>
+    <div class="rule"></div>
+    <p class="big">[Your Name] ([Student ID])</p>
+    <p class="muted">BGK503E LLM and Agent Security &mdash; Term Project<br>December 2026</p>
   </section>
 
   <!-- 2 -->
@@ -93,7 +94,7 @@
       <span class="step">User question</span><span class="arrow">→</span>
       <span class="step">Server builds prompt<br>+ reviews</span><span class="arrow">→</span>
       <span class="step">LLM</span><span class="arrow">→</span>
-      <span class="step bad">Answer shown<br>as HTML ⚠</span>
+      <span class="step bad">Answer shown<br>as HTML</span>
     </div>
     <ul style="margin-top:26px">
       <li><b>Anyone can write a review</b> → attacker-controlled text enters the prompt.</li>
@@ -144,8 +145,7 @@
 
   <!-- 6 -->
   <section class="slide center">
-    <span class="tag">Live demo</span>
-    <h1 style="margin-top:20px">Demo</h1>
+    <h1>Live Demo</h1>
     <p class="lead muted">Attack → then a defense that blocks it</p>
     <p class="big" style="margin-top:24px">http://localhost:8000 &nbsp;·&nbsp; http://localhost:8001</p>
   </section>
@@ -208,7 +208,7 @@
     <p class="muted">github.com/AbduNaber/llm-security-project</p>
   </section>
 
-  <footer id="pos"></footer>
+  <div class="bar"><span>BGK503E &mdash; LLM and Agent Security</span><span>XSS via LLM Output</span><span id="pos"></span></div>
 </div>
 
 <script>
